@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Score Analysis - ChoirSynth</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1><a href="/">ChoirSynth</a></h1>
+            <p class="tagline">Score Analysis</p>
+        </header>
+
+        <section id="analysis-section">
+            <div id="drop-zone" class="drop-zone">
+                <div class="drop-zone-content">
+                    <svg class="upload-icon" viewBox="0 0 24 24" width="48" height="48">
+                        <path fill="currentColor" d="M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z"/>
+                    </svg>
+                    <p>Drop a score file to analyze</p>
+                    <p class="file-types">Supported: MusicXML (.xml, .musicxml), MIDI (.mid, .midi)</p>
+                </div>
+                <input type="file" id="file-input" accept=".musicxml,.xml,.midi,.mid" hidden>
+            </div>
+
+            <div id="analysis-result" style="display:none;">
+                <h2>Analysis Result</h2>
+
+                <div class="analysis-grid">
+                    <div class="analysis-card">
+                        <h3>Basic Info</h3>
+                        <dl>
+                            <dt>Tempo</dt>
+                            <dd id="tempo">-</dd>
+                            <dt>Time Signature</dt>
+                            <dd id="time-signature">-</dd>
+                            <dt>Duration</dt>
+                            <dd id="duration">-</dd>
+                        </dl>
+                    </div>
+
+                    <div class="analysis-card parts-card">
+                        <h3>Parts</h3>
+                        <div id="parts-list"></div>
+                    </div>
+                </div>
+
+                <button id="synthesize-btn" class="btn-primary">
+                    Synthesize This Score
+                </button>
+            </div>
+        </section>
+
+        <footer>
+            <p>ChoirSynth v0.1.0-alpha | MIT License</p>
+        </footer>
+    </div>
+
+    <script>
+        const dropZone = document.getElementById('drop-zone');
+        const fileInput = document.getElementById('file-input');
+        const analysisResult = document.getElementById('analysis-result');
+
+        dropZone.addEventListener('click', () => fileInput.click());
+        dropZone.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            dropZone.classList.add('drag-over');
+        });
+        dropZone.addEventListener('dragleave', () => {
+            dropZone.classList.remove('drag-over');
+        });
+        dropZone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            dropZone.classList.remove('drag-over');
+            const file = e.dataTransfer.files[0];
+            if (file) analyzeFile(file);
+        });
+        fileInput.addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (file) analyzeFile(file);
+        });
+
+        async function analyzeFile(file) {
+            const formData = new FormData();
+            formData.append('file', file);
+
+            try {
+                // First upload to get job_id
+                const uploadRes = await fetch('/api/upload', {
+                    method: 'POST',
+                    body: formData
+                });
+
+                if (!uploadRes.ok) {
+                    throw new Error('Upload failed');
+                }
+
+                const uploadData = await uploadRes.json();
+
+                // Get analysis
+                const analysisRes = await fetch(`/api/analyze/${uploadData.job_id}`);
+                const data = await analysisRes.json();
+
+                displayAnalysis(data);
+
+            } catch (error) {
+                alert('Analysis failed: ' + error.message);
+            }
+        }
+
+        function displayAnalysis(data) {
+            document.getElementById('tempo').textContent = data.tempo + ' BPM';
+            document.getElementById('time-signature').textContent =
+                data.time_signature[0] + '/' + data.time_signature[1];
+            document.getElementById('duration').textContent =
+                data.total_duration.toFixed(1) + ' seconds';
+
+            const partsList = document.getElementById('parts-list');
+            partsList.innerHTML = '';
+
+            for (const [name, info] of Object.entries(data.parts)) {
+                const partDiv = document.createElement('div');
+                partDiv.className = 'part-info';
+                partDiv.innerHTML = `
+                    <strong>${name}</strong>
+                    <span>${info.note_count} notes</span>
+                    ${info.has_lyrics ? '<span class="lyrics-badge">Has Lyrics</span>' : ''}
+                `;
+                partsList.appendChild(partDiv);
+            }
+
+            dropZone.style.display = 'none';
+            analysisResult.style.display = 'block';
+        }
+
+        document.getElementById('synthesize-btn').addEventListener('click', () => {
+            window.location.href = '/';
+        });
+    </script>
+</body>
+</html>
